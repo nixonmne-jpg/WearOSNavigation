@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wear OS Hiking — Galaxy Watch Ultra</title>
+  <style>
+    :root {
+      --bg: #070a0f; --panel: #0e141f; --panel-2: #141d2c; --line: #233044;
+      --text: #eef4ff; --muted: #8fa2bf; --accent: #fc5200; --green: #22c55e;
+      --blue: #38bdf8; --amber: #f59e0b; --gold: #facc15;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #121b2b 0%, var(--bg) 65%); color: var(--text); min-height: 100vh;
+    }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; background: rgba(10, 15, 24, 0.92); border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .controls-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    button, select, input[type="number"] {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+      border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer;
+    }
+    input[type="number"] { width: 66px; cursor: text; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.green { background: rgba(34, 197, 94, 0.16); border-color: var(--green); color: #86efac; }
+    button.warn { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); color: #fde68a; }
+    .app-shell { display: grid; grid-template-columns: 370px 1fr; gap: 14px; padding: 14px; max-width: 1440px; margin: 0 auto; }
+    .app-shell.fullscreen-mode { grid-template-columns: 1fr; max-width: 100%; padding: 8px; }
+    .app-shell.fullscreen-mode .sidebar-panel { display: none; }
+    .app-shell.fullscreen-mode .watch-bezel { width: min(94vw, 560px); height: min(86vh, 560px); }
+    .watch-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .watch-bezel {
+      position: relative; width: 344px; height: 344px; border-radius: 50%;
+      background: #05070b; border: 6px solid #1e293b; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7); overflow: hidden;
+    }
+    #mapCanvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    #mapCanvas.placing-mode { cursor: crosshair; }
+    .zoom-controls {
+      position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 6px; z-index: 6;
+    }
+    .zoom-btn {
+      width: 34px; height: 34px; border-radius: 50%; padding: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 800; line-height: 1;
+      background: rgba(14, 20, 31, 0.9); border: 1px solid rgba(148, 163, 184, 0.35);
+      color: var(--text); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    }
+    .zoom-badge {
+      font-size: 9px; font-weight: 700; text-align: center; color: #cbd5e1;
+      background: rgba(8, 12, 18, 0.85); border-radius: 8px; padding: 2px 4px; pointer-events: none;
+    }
+    .watch-hud-top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+    .watch-time { font-size: 20px; font-weight: 800; line-height: 1.05; }
+    .watch-date { font-size: 10px; color: #cbd5e1; margin-top: 2px; }
+    .watch-hud-bottom {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); width: 82%;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      background: rgba(8, 12, 18, 0.84); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 14px; padding: 5px 6px;
+    }
+    .w-mini { text-align: center; line-height: 1.15; }
+    .w-mini .k { font-size: 9px; color: var(--muted); text-transform: uppercase; }
+    .w-mini .v { font-size: 11px; font-weight: 700; }
+    .off-route-banner {
+      position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
+      background: rgba(220, 38, 38, 0.92); color: #fff; font-size: 10px; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px; display: none; z-index: 5;
+    }
+    .off-route-banner.visible { display: block; }
+    .glance-overlay {
+      position: absolute; inset: 0; background: rgba(6, 9, 15, 0.96); z-index: 10;
+      display: none; flex-direction: column; justify-content: center; align-items: center; padding: 24px; text-align: center; gap: 8px;
+    }
+    .glance-overlay.open { display: flex; }
+    .glance-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; max-width: 240px; }
+    .glance-box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px; }
+    .glance-box .gk { font-size: 10px; color: var(--muted); }
+    .glance-box .gv { font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .watch-action-row, .sport-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 360px; }
+    .watch-action-row button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .sport-chip.active { background: rgba(252, 82, 0, 0.2); border-color: var(--accent); color: #ffedd5; font-weight: 600; }
+    .sidebar-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-content: start; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .card h3 { margin: 0 0 8px 0; font-size: 13px; text-transform: uppercase; color: #cbd5e1; display: flex; justify-content: space-between; align-items: center; }
+    .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kv { background: var(--panel-2); border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 8px; padding: 7px 9px; }
+    .kv .k { font-size: 10px; color: var(--muted); }
+    .kv .v { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    #profileCanvas { width: 100%; height: 112px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; display: block; }
+    .row-flex { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .list-box { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .list-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+    .badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; font-weight: 700; margin-right: 4px; }
+    .badge.viewpoint { background: rgba(250, 204, 21, 0.18); color: var(--gold); }
+    .badge.landmark { background: rgba(56, 189, 248, 0.18); color: var(--blue); }
+    .badge.poi { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .status-line { font-size: 11px; color: var(--muted); margin-top: 6px; }
+    @media (max-width: 900px) { .app-shell { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>WearOS Nav</span>
+      <span id="liveClockLabel" style="font-weight:400;color:var(--muted);font-size:12px;"></span>
+    </div>
+    <div class="controls-bar">
+      <select id="routeSelect"></select>
+      <button id="gpsBtn">GPS</button>
+      <button id="zoomInTopBtn">+</button>
+      <button id="zoomOutTopBtn">-</button>
+      <button id="toggleFrameBtn">Full Screen</button>
+      <button id="resetAllBtn" class="warn">Reset</button>
+    </div>
+  </header>
+
+  <main id="appShell" class="app-shell">
+    <section class="watch-stage">
+      <div class="watch-bezel">
+        <canvas id="mapCanvas" width="344" height="344"></canvas>
+        <div class="zoom-controls" aria-label="Map zoom controls">
+          <button id="zoomInBtn" class="zoom-btn" title="Zoom in">+</button>
+          <div id="zoomLevelBadge" class="zoom-badge">z14</div>
+          <button id="zoomOutBtn" class="zoom-btn" title="Zoom out">-</button>
+        </div>
+        <div id="offRouteBanner" class="off-route-banner">OFF-ROUTE</div>
+        <div class="watch-hud-top">
+          <div id="watchTime" class="watch-time">00:00:00</div>
+          <div id="watchDate" class="watch-date">---</div>
+        </div>
+        <div class="watch-hud-bottom">
+          <div class="w-mini"><div class="k">Speed</div><div id="wSpeed" class="v">0.0</div></div>
+          <div class="w-mini"><div class="k">Pace</div><div id="wPace" class="v">--:--</div></div>
+          <div class="w-mini"><div class="k">Elev</div><div id="wElev" class="v">0m</div></div>
+          <div class="w-mini"><div class="k">ETA</div><div id="wEta" class="v">--:--</div></div>
+        </div>
+        <div id="glanceOverlay" class="glance-overlay">
+          <div style="font-size:11px;color:var(--accent);font-weight:700;">GLANCE VIEW</div>
+          <div id="glanceSportSub" style="font-size:11px;color:var(--muted);">HIKING</div>
+          <div id="glanceSpeed" style="font-size:26px;font-weight:800;">0.0 km/h</div>
+          <div id="glanceEtaSub" style="font-size:11px;color:#cbd5e1;">ETA --:--</div>
+          <div class="glance-grid">
+            <div class="glance-box"><div class="gk">Altitude</div><div id="glanceAlt" class="gv">0 m</div></div>
+            <div class="glance-box"><div class="gk">Grade</div><div id="glanceGrade" class="gv">0.0%</div></div>
+            <div class="glance-box"><div class="gk">Heading</div><div id="glanceHeading" class="gv">0° N</div></div>
+            <div class="glance-box"><div class="gk">Stopwatch</div><div id="glanceStopwatch" class="gv">00:00:00</div></div>
+          </div>
+          <button id="closeGlanceBtn" class="primary" style="margin-top:8px;">Back to Watch</button>
+        </div>
+      </div>
+
+      <div class="watch-action-row">
+        <button id="wStartBtn" class="primary">Start</button>
+        <button id="wAutoBtn">Auto-Walk</button>
+        <button id="wPointBtn">+ Point</button>
+        <button id="wGlanceBtn">Glance</button>
+      </div>
+
+      <div id="sportStrip" class="sport-strip">
+        <button class="sport-chip active" data-sport="hiking">Hiking</button>
+        <button class="sport-chip" data-sport="cycling">Cycling</button>
+        <button class="sport-chip" data-sport="brisk_walk">Brisk Walk</button>
+        <button class="sport-chip" data-sport="running">Running</button>
+      </div>
+
+      <div id="statusLine" class="status-line">Ready</div>
+    </section>
+
+    <section class="sidebar-panel">
+      <div class="card">
+        <h3>Route &amp; Elevation Telemetry</h3>
+        <div class="kv-grid">
+          <div class="kv"><div class="k">Distance</div><div id="statDist" class="v">0.00 km</div></div>
+          <div class="kv"><div class="k">Remaining</div><div id="statRem" class="v">0.00 km</div></div>
+          <div class="kv"><div class="k">Ascent / Descent</div><div id="statGain" class="v">+0m / -0m</div></div>
+          <div class="kv"><div class="k">Current Grade</div><div id="statGrade" class="v">0.0% (0.0°)</div></div>
+          <div class="kv" style="grid-column: span 2;"><div class="k">Departure / ETA</div><div id="statEta" class="v">--:-- / --:--</div></div>
+        </div>
+        <div style="margin-top:8px;"><canvas id="profileCanvas" width="320" height="112"></canvas></div>
+        <div class="row-flex">
+          <span style="font-size:11px;color:var(--muted);">Progress:</span>
+          <input id="progressSlider" type="range" min="0" max="100" value="0" style="flex:1;" />
+          <span id="progressPct" style="font-size:11px;font-weight:700;">0%</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Waypoint Planner</h3>
+        <div class="row-flex">
+          <button id="addPinModeBtn">Tap Map: OFF</button>
+          <button id="optimizeBtn" class="primary">Optimize</button>
+          <button id="undoPinBtn">Undo Pin</button>
+          <button id="clearPinsBtn">Clear</button>
+        </div>
+        <div class="row-flex">
+          <select id="optModeSelect">
+            <option value="balanced">Balanced</option>
+            <option value="shortest">Shortest</option>
+            <option value="gentle">Gentlest Grade</option>
+          </select>
+          <label style="font-size:11px;"><input id="loopRouteCheck" type="checkbox" /> Loop</label>
+          <label style="font-size:11px;"><input id="backToStartCheck" type="checkbox" /> Back Trail</label>
+          <button id="backToStartBtn" class="green">Back to Start</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Coordinates &amp; Calibration</h3>
+        <div class="kv-grid">
+          <div class="kv"><div class="k">WGS84</div><div id="coordWgs" class="v" style="font-size:11px;">0.0000° N, 0.0000° E</div></div>
+          <div class="kv"><div class="k">UTM 34T</div><div id="coordUtm" class="v" style="font-size:11px;">34T 0 E 0 N</div></div>
+          <div class="kv" style="grid-column: span 2;"><div class="k">Gauss-Krüger (Zone 6)</div><div id="coordGk" class="v" style="font-size:11px;">6500000 E 0 N</div></div>
+        </div>
+        <div class="row-flex">
+          <label style="font-size:11px;">Alt: <input id="altCalInput" type="number" value="0" step="5" /></label>
+          <label style="font-size:11px;">Cmp: <input id="compassCalInput" type="number" value="0" step="5" /></label>
+          <label style="font-size:11px;">Off(m): <input id="offRouteInput" type="number" value="35" step="5" min="5" /></label>
+          <span id="offRouteDistLabel" style="font-size:11px;color:var(--muted);">35 m</span>
+          <label style="font-size:11px;"><input id="batterySaverCheck" type="checkbox" /> Saver</label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Stopwatch, Timer &amp; Speed</h3>
+        <div class="kv-grid">
+          <div class="kv"><div class="k">Stopwatch</div><div id="stopwatchVal" class="v">00:00:00</div></div>
+          <div class="kv"><div class="k">Countdown</div><div id="countdownVal" class="v">05:00</div></div>
+          <div class="kv"><div class="k">Speed (C/A/M)</div><div id="speedStats" class="v" style="font-size:11px;">0.0 / 0.0 / 0.0</div></div>
+          <div class="kv"><div class="k">Pace / Pts</div><div id="paceStats" class="v" style="font-size:11px;">--:--</div></div>
+        </div>
+        <div class="row-flex">
+          <button id="swToggleBtn" class="primary">Start/Pause</button>
+          <button id="swResetBtn">Reset SW</button>
+          <input id="cdMinutesInput" type="number" value="5" min="1" max="240" />
+          <button id="cdToggleBtn">Timer</button>
+          <button id="cdResetBtn">Reset T</button>
+          <span id="trackPtsCount" style="font-size:11px;color:var(--muted);">0 pts</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Map Cache &amp; GPX / KML</h3>
+        <div class="row-flex">
+          <select id="layerSelect">
+            <option value="opentopo">OpenTopoMap</option>
+            <option value="esri_topo">Esri Topo</option>
+            <option value="esri_sat">Esri Satellite</option>
+            <option value="osm_trails">OSM Standard</option>
+          </select>
+          <button id="cacheRouteBtn" class="green">Cache Tiles</button>
+          <button id="clearCacheBtn">Clear</button>
+          <span id="cacheStats" style="font-size:11px;color:var(--muted);">0 tiles</span>
+        </div>
+        <div class="row-flex">
+          <button id="exportGpxBtn">GPX</button>
+          <button id="exportKmlBtn">KML</button>
+          <label class="warn" style="padding:6px 10px;border-radius:8px;border:1px solid var(--amber);font-size:12px;cursor:pointer;">
+            Import GPX <input id="importGpxInput" type="file" accept=".gpx,.xml" style="display:none;" />
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>
+          <span>Viewpoints &amp; Landmarks</span>
+          <select id="poiFilterSelect" style="padding:3px 6px;font-size:11px;">
+            <option value="all">All</option>
+            <option value="viewpoint">Viewpoints</option>
+            <option value="landmark">Landmarks</option>
+            <option value="poi">Custom</option>
+          </select>
+        </h3>
+        <div class="row-flex">
+          <select id="poiTypeSelect">
+            <option value="Viewpoint">Viewpoint</option>
+            <option value="Landmark">Landmark</option>
+            <option value="Water">Water</option>
+            <option value="Summit">Summit</option>
+            <option value="Shelter">Shelter</option>
+          </select>
+          <button id="addPoiBtn" class="primary">+ Spot</button>
+          <label style="font-size:11px;"><input id="showMapLabelsCheck" type="checkbox" checked /> Labels</label>
+        </div>
+        <div id="poiList" class="list-box"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SPORT_PROFILES = {
+      hiking: { label: "Hiking", baseSpeedKmh: 4.2, climbPenalty: 0.045, offRouteMeters: 35 },
+      cycling: { label: "Cycling", baseSpeedKmh: 18.5, climbPenalty: 0.07, offRouteMeters: 60 },
+      brisk_walk: { label: "Brisk Walk", baseSpeedKmh: 6.1, climbPenalty: 0.035, offRouteMeters: 30 },
+      running: { label: "Running", baseSpeedKmh: 10.4, climbPenalty: 0.055, offRouteMeters: 25 }
+    };
+
+    const LANDMARKS_AND_VIEWPOINTS = [
+      { id: "njegos_mauz", name: "Njegoš Mausoleum", kind: "landmark", lat: 42.4005, lon: 18.8288, ele: 1657 },
+      { id: "jezerski_vp", name: "Jezerski Vrh Panorama", kind: "viewpoint", lat: 42.4001, lon: 18.8276, ele: 1650 },
+      { id: "stirovnik_peak", name: "Štirovnik Viewpoint", kind: "viewpoint", lat: 42.4006, lon: 18.8256, ele: 1749 },
+      { id: "kuka_vp", name: "Kuk Ridge Boka View", kind: "viewpoint", lat: 42.4115, lon: 18.7985, ele: 1348 },
+      { id: "krstac_vp", name: "Krstac Overlook", kind: "viewpoint", lat: 42.4185, lon: 18.8140, ele: 935 },
+      { id: "ivanova_korita", name: "Ivanova Korita", kind: "landmark", lat: 42.3985, lon: 18.8380, ele: 1290 },
+      { id: "pavlovic_strana", name: "Pavlova Strana View", kind: "viewpoint", lat: 42.3452, lon: 19.0485, ele: 380 },
+      { id: "crnojevica_zdrijelo", name: "Crnojevića Ždrijelo", kind: "viewpoint", lat: 42.3565, lon: 19.0310, ele: 460 },
+      { id: "cetinje_mon", name: "Cetinje Monastery", kind: "landmark", lat: 42.3906, lon: 18.9224, ele: 675 },
+      { id: "biljarda_ct", name: "Biljarda", kind: "landmark", lat: 42.3902, lon: 18.9238, ele: 676 },
+      { id: "orlov_krs_mon", name: "Orlov Krš", kind: "landmark", lat: 42.3845, lon: 18.9325, ele: 792 },
+      { id: "mogren_vp", name: "Mogren Cliff View", kind: "viewpoint", lat: 42.2798, lon: 18.8268, ele: 48 },
+      { id: "brajici_vp", name: "Brajići Riviera View", kind: "viewpoint", lat: 42.2995, lon: 18.8820, ele: 430 },
+      { id: "sv_stefan_vp", name: "Sveti Stefan View", kind: "viewpoint", lat: 42.2558, lon: 18.8914, ele: 185 },
+      { id: "petrovac_kastio_vp", name: "Petrovac Kastio View", kind: "viewpoint", lat: 42.2045, lon: 18.9405, ele: 32 },
+      { id: "budva_old_town", name: "Budva Old Town", kind: "landmark", lat: 42.2784, lon: 18.8374, ele: 12 },
+      { id: "san_giovanni_vp", name: "San Giovanni View", kind: "viewpoint", lat: 42.4220, lon: 18.7746, ele: 260 },
+      { id: "vrmac_crest_vp", name: "Vrmac Ridge View", kind: "viewpoint", lat: 42.4160, lon: 18.7580, ele: 540 },
+      { id: "verige_vp", name: "Verige Strait View", kind: "viewpoint", lat: 42.4825, lon: 18.6935, ele: 145 },
+      { id: "gorazda_vp", name: "Goražda Fort View", kind: "viewpoint", lat: 42.3990, lon: 18.7865, ele: 445 },
+      { id: "perast_town", name: "Perast", kind: "landmark", lat: 42.4864, lon: 18.6996, ele: 8 },
+      { id: "bobotov_peak", name: "Bobotov Kuk View", kind: "viewpoint", lat: 43.1258, lon: 19.0315, ele: 2523 },
+      { id: "sedlo_vp", name: "Sedlo Pass View", kind: "viewpoint", lat: 43.1060, lon: 19.0550, ele: 1907 },
+      { id: "curevac_vp", name: "Ćurevac View", kind: "viewpoint", lat: 43.1685, lon: 19.0840, ele: 1625 }
+    ];
+
+    const PRESET_ROUTES = [
+      { id: "lovcen", name: "Lovćen — Jezerski Vrh", points: [
+        { lat: 42.3985, lon: 18.8380, ele: 1290 }, { lat: 42.4012, lon: 18.8342, ele: 1465 }, { lat: 42.4004, lon: 18.8286, ele: 1657 }
+      ]},
+      { id: "durmitor", name: "Durmitor — Bobotov Kuk", points: [
+        { lat: 43.1482, lon: 19.0446, ele: 1907 }, { lat: 43.1338, lon: 19.0352, ele: 2210 }, { lat: 43.1258, lon: 19.0315, ele: 2523 }
+      ]},
+      { id: "orlov_krs", name: "Orlov Krš — Cetinje", points: [
+        { lat: 42.3888, lon: 18.9242, ele: 675 }, { lat: 42.3845, lon: 18.9325, ele: 792 }, { lat: 42.3888, lon: 18.9242, ele: 675 }
+      ]},
+      { id: "vrmac", name: "Vrmac — Boka Ridge", points: [
+        { lat: 42.4265, lon: 18.7420, ele: 120 }, { lat: 42.4160, lon: 18.7580, ele: 540 }, { lat: 42.4075, lon: 18.7740, ele: 785 }
+      ]}
+    ];
+
+    const TILE_URLS = {
+      opentopo: "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
+      esri_topo: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      esri_sat: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      osm_trails: "https://a.tile.openstreetmap.org/{z}/{x}/{y}.png"
+    };
+
+    const state = {
+      sport: "hiking", routeId: "lovcen", waypoints: [], customPins: [], tapPinMode: false,
+      optMode: "balanced", closedLoop: false, backToStartTrail: false, showPathToNearestVp: true,
+      layer: "opentopo", zoom: 14, center: { lat: 42.3998, lon: 18.8336 }, progress: 0,
+      recording: false, autoWalk: false, liveGps: false, gpsWatchId: null, gpsPos: null,
+      altCal: 0, compassCal: 0, offRouteThreshold: 35, batterySaver: false,
+      currentSpeedKmh: 0, avgSpeedKmh: 0, maxSpeedKmh: 0, speedSamples: [],
+      stopwatchSec: 0, countdownSec: 300, countdownRunning: false, departureTime: new Date(),
+      recordedTrack: [], pois: [], poiFilter: "all", showMapLabels: true,
+      tileCache: new Map(), tileImages: new Map(), draggingMap: false, dragStart: { x: 0, y: 0 },
+      pinchDist0: null, pinchZoom0: 14, fullScreen: false
+    };
+
+    const mapCanvas = document.getElementById("mapCanvas");
+    const mapCtx = mapCanvas.getContext("2d");
+    const profileCanvas = document.getElementById("profileCanvas");
+    const profileCtx = profileCanvas.getContext("2d");
+    const pow2 = n => Math.pow(2, n);
+
+    function setZoom(nextZoom) {
+      state.zoom = Math.min(17, Math.max(10, Math.round(nextZoom)));
+      const badge = document.getElementById("zoomLevelBadge");
+      if (badge) badge.textContent = `z${state.zoom}`;
+      drawMap();
+    }
+
+    function haversineMeters(a, b) {
+      const R = 6371000, toRad = x => x * Math.PI / 180;
+      const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+
+    function bearingDeg(a, b) {
+      const toRad = x => x * Math.PI / 180;
+      const y = Math.sin(toRad(b.lon - a.lon)) * Math.cos(toRad(b.lat));
+      const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(toRad(b.lon - a.lon));
+      return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+    }
+
+    function compassDir(deg) {
+      return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8];
+    }
+
+    function fmtDurMin(min) {
+      const m = Math.max(1, Math.round(min));
+      return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
+    }
+
+    function estimateSpotTravel(origin, spot) {
+      const sp = SPORT_PROFILES[state.sport];
+      const distM = spot.distM ?? haversineMeters(origin, spot);
+      const dEle = (spot.ele ?? 1000) - (origin.ele ?? 1000);
+      const climbFactor = dEle > 0 ? 1 + Math.min(0.65, (dEle / 100) * sp.climbPenalty * 1.4) : 1;
+      const speedKmh = Math.max(1.2, sp.baseSpeedKmh / climbFactor);
+      const minutes = (distM / 1000 / speedKmh) * 60;
+      return { dEle, durationText: fmtDurMin(minutes), etaText: new Date(Date.now() + minutes * 60000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) };
+    }
+
+    function latLonToUtm34T(lat, lon) {
+      const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = 2 * f - f * f, ep2 = e2 / (1 - e2);
+      const latRad = lat * Math.PI / 180, dLon = (lon - 21) * Math.PI / 180;
+      const N = a / Math.sqrt(1 - e2 * Math.sin(latRad) ** 2), T = Math.tan(latRad) ** 2, C = ep2 * Math.cos(latRad) ** 2, A = Math.cos(latRad) * dLon;
+      const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64) * latRad - (3 * e2 / 8 + 3 * e2 ** 2 / 32) * Math.sin(2 * latRad) + (15 * e2 ** 2 / 256) * Math.sin(4 * latRad));
+      const easting = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T ** 2 + 72 * C) * A ** 5 / 120) + 500000;
+      const northing = k0 * (M + N * Math.tan(latRad) * (A ** 2 / 2 + (5 - T + 9 * C) * A ** 4 / 24));
+      return { easting, northing };
+    }
+
+    function formatGaussKrugerZone6(lat, lon) {
+      const u = latLonToUtm34T(lat, lon);
+      return `${Math.round(6500000 + (u.easting - 500000) * 0.9999)} E ${Math.round(u.northing * 0.9999)} N`;
+    }
+
+    function latLonToTile(lat, lon, z) {
+      const latRad = lat * Math.PI / 180, n = pow2(z);
+      return {
+        x: Math.floor((lon + 180) / 360 * n),
+        y: Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n),
+        z
+      };
+    }
+
+    function latLonToPixel(lat, lon, z, center, w, h) {
+      const scale = 256 * pow2(z), toRad = x => x * Math.PI / 180;
+      const wx = (lon + 180) / 360 * scale, wy = (1 - Math.log(Math.tan(toRad(lat)) + 1 / Math.cos(toRad(lat))) / Math.PI) / 2 * scale;
+      const cx = (center.lon + 180) / 360 * scale, cy = (1 - Math.log(Math.tan(toRad(center.lat)) + 1 / Math.cos(toRad(center.lat))) / Math.PI) / 2 * scale;
+      return { x: w / 2 + (wx - cx), y: h / 2 + (wy - cy) };
+    }
+
+    function pixelToLatLon(px, py, z, center, w, h) {
+      const scale = 256 * pow2(z), toRad = x => x * Math.PI / 180;
+      const cx = (center.lon + 180) / 360 * scale, cy = (1 - Math.log(Math.tan(toRad(center.lat)) + 1 / Math.cos(toRad(center.lat))) / Math.PI) / 2 * scale;
+      const wx = cx + (px - w / 2), wy = cy + (py - h / 2);
+      const n = Math.PI - 2 * Math.PI * wy / scale;
+      return { lon: wx / scale * 360 - 180, lat: 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))) };
+    }
+
+    const activePoints = () => state.customPins.length >= 2 ? state.customPins : state.waypoints;
+
+    function edgeCost(a, b) {
+      const d = haversineMeters(a, b), de = Math.abs((b.ele ?? 1000) - (a.ele ?? 1000)), g = d > 0 ? (de / d) * 100 : 0;
+      if (state.optMode === "shortest") return d;
+      if (state.optMode === "gentle") return d + de * 14 + g * 25;
+      return d + de * 6 + g * 10;
+    }
+
+    function optimizeWaypoints() {
+      const pts = activePoints();
+      if (pts.length < 3) return;
+      const startPt = pts[0], rem = pts.slice(1), ordered = [];
+      let curr = startPt;
+      while (rem.length) {
+        rem.sort((a, b) => edgeCost(curr, a) - edgeCost(curr, b));
+        curr = rem.shift();
+        ordered.push(curr);
+      }
+      const next = [startPt, ...ordered];
+      if (state.customPins.length >= 2) state.customPins = next; else state.waypoints = next;
+      updateAll();
+    }
+
+    function computeRouteMetrics() {
+      const pts = activePoints(), seq = state.closedLoop && pts.length > 1 ? [...pts, pts[0]] : pts;
+      let totalDist = 0, ascent = 0, descent = 0;
+      const cumDist = [0];
+      for (let i = 0; i < seq.length - 1; i++) {
+        const d = haversineMeters(seq[i], seq[i + 1]), e1 = seq[i].ele ?? 1000, e2 = seq[i + 1].ele ?? 1000;
+        if (e2 > e1) ascent += e2 - e1; else descent += e1 - e2;
+        totalDist += d; cumDist.push(totalDist);
+      }
+      const targetDist = totalDist * (state.progress / 100);
+      let pos = seq[0] || state.center, currGradePct = 0, currBearing = 0;
+      for (let i = 0; i < seq.length - 1; i++) {
+        if (targetDist >= cumDist[i] && targetDist <= cumDist[i + 1]) {
+          const r = cumDist[i + 1] > cumDist[i] ? (targetDist - cumDist[i]) / (cumDist[i + 1] - cumDist[i]) : 0;
+          pos = {
+            lat: seq[i].lat + (seq[i + 1].lat - seq[i].lat) * r,
+            lon: seq[i].lon + (seq[i + 1].lon - seq[i].lon) * r,
+            ele: ((seq[i].ele ?? 1000) + ((seq[i + 1].ele ?? 1000) - (seq[i].ele ?? 1000)) * r) + state.altCal
+          };
+          currGradePct = (((seq[i + 1].ele ?? 1000) - (seq[i].ele ?? 1000)) / Math.max(1, cumDist[i + 1] - cumDist[i])) * 100;
+          currBearing = (bearingDeg(seq[i], seq[i + 1]) + state.compassCal + 360) % 360;
+          break;
+        }
+      }
+      if (state.liveGps && state.gpsPos && !state.autoWalk) {
+        pos = {
+          lat: state.gpsPos.lat,
+          lon: state.gpsPos.lon,
+          ele: (state.gpsPos.ele ?? pos.ele ?? 100) + state.altCal
+        };
+      }
+      const remDist = Math.max(0, totalDist - targetDist), sp = SPORT_PROFILES[state.sport];
+      const gradeFactor = Math.max(0.35, 1 - Math.abs(currGradePct) * sp.climbPenalty * 0.12);
+      const estSpeedKmh = state.autoWalk ? Math.max(1.2, sp.baseSpeedKmh * gradeFactor) : state.currentSpeedKmh;
+      const etaDate = new Date(Date.now() + (remDist / 1000 / Math.max(1.5, sp.baseSpeedKmh * gradeFactor)) * 3600000);
+      return { seq, totalDist, remDist, ascent, descent, pos, currGradePct, currBearing, estSpeedKmh, etaDate };
+    }
+
+    function getAllSpotsWithDistance(origin) {
+      const custom = state.pois.map((p, idx) => ({
+        id: `c-${idx}`, name: p.name, kind: p.type === "Viewpoint" ? "viewpoint" : (p.type === "Landmark" ? "landmark" : "poi"),
+        lat: p.lat, lon: p.lon, ele: p.ele, distM: haversineMeters(origin, p), brg: bearingDeg(origin, p), customIndex: idx
+      }));
+      return [...LANDMARKS_AND_VIEWPOINTS.map(s => ({ ...s, distM: haversineMeters(origin, s), brg: bearingDeg(origin, s) })), ...custom].sort((a, b) => a.distM - b.distM);
+    }
+
+    const getNearestViewpoint = origin => getAllSpotsWithDistance(origin).find(s => s.kind === "viewpoint") || null;
+
+    function getTileImage(z, x, y, layerKey) {
+      const key = `${layerKey}/${z}/${x}/${y}`;
+      if (state.tileImages.has(key)) return state.tileImages.get(key);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => { state.tileCache.set(key, true); drawMap(); updateCacheStats(); };
+      img.onerror = () => state.tileImages.delete(key);
+      img.src = (TILE_URLS[layerKey] || TILE_URLS.opentopo).replace("{z}", z).replace("{x}", x).replace("{y}", y);
+      state.tileImages.set(key, img);
+      return img;
+    }
+
+    function updateCacheStats(extra = 0) {
+      const n = state.tileCache.size + extra;
+      document.getElementById("cacheStats").textContent = `${n} tiles (~${(n * 0.024).toFixed(1)} MB)`;
+    }
+
+    function cacheCurrentRouteTiles() {
+      const z = Math.min(15, Math.max(12, state.zoom));
+      let count = 0;
+      activePoints().forEach(p => {
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const t = latLonToTile(p.lat, p.lon, z);
+          getTileImage(z, t.x + dx, t.y + dy, state.layer); count++;
+        }
+      });
+      updateCacheStats(count);
+    }
+
+    function drawMap() {
+      const w = mapCanvas.width, h = mapCanvas.height;
+      mapCtx.clearRect(0, 0, w, h);
+      const metrics = computeRouteMetrics();
+      if (!state.draggingMap && (state.autoWalk || (state.liveGps && state.gpsPos))) state.center = { lat: metrics.pos.lat, lon: metrics.pos.lon };
+      const z = state.zoom, ct = latLonToTile(state.center.lat, state.center.lon, z), n = pow2(z);
+      const badge = document.getElementById("zoomLevelBadge");
+      if (badge) badge.textContent = `z${z}`;
+
+      for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+        const tx = ct.x + dx, ty = ct.y + dy, img = getTileImage(z, tx, ty, state.layer);
+        const tl = latLonToPixel(Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * 180 / Math.PI, tx / n * 360 - 180, z, state.center, w, h);
+        const br = latLonToPixel(Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + 1) / n))) * 180 / Math.PI, (tx + 1) / n * 360 - 180, z, state.center, w, h);
+        if (img && img.complete && img.naturalWidth > 0) mapCtx.drawImage(img, tl.x, tl.y, br.x - tl.x + 1, br.y - tl.y + 1);
+      }
+
+      const userPx = latLonToPixel(metrics.pos.lat, metrics.pos.lon, z, state.center, w, h);
+      const nearestVp = getNearestViewpoint(metrics.pos);
+
+      if (state.showPathToNearestVp && nearestVp) {
+        const vpPx = latLonToPixel(nearestVp.lat, nearestVp.lon, z, state.center, w, h);
+        const midPx = latLonToPixel((metrics.pos.lat + nearestVp.lat) / 2, (metrics.pos.lon + nearestVp.lon) / 2 + 0.0012, z, state.center, w, h);
+        mapCtx.beginPath(); mapCtx.moveTo(userPx.x, userPx.y); mapCtx.quadraticCurveTo(midPx.x, midPx.y, vpPx.x, vpPx.y);
+        mapCtx.strokeStyle = "#facc15"; mapCtx.lineWidth = 2.5; mapCtx.setLineDash([6, 4]); mapCtx.stroke(); mapCtx.setLineDash([]);
+        const tr = estimateSpotTravel(metrics.pos, nearestVp);
+        const badgeTxt = `VP: ${nearestVp.distM >= 1000 ? `${(nearestVp.distM / 1000).toFixed(1)} km` : `${Math.round(nearestVp.distM)} m`} • ${tr.durationText}`;
+        mapCtx.font = "bold 10px sans-serif";
+        const bw = mapCtx.measureText(badgeTxt).width;
+        mapCtx.fillStyle = "rgba(10,14,20,.88)"; mapCtx.fillRect(midPx.x - bw / 2 - 4, midPx.y - 14, bw + 8, 14);
+        mapCtx.fillStyle = "#facc15"; mapCtx.fillText(badgeTxt, midPx.x - bw / 2, midPx.y - 4);
+      }
+
+      if (metrics.seq.length > 1) {
+        mapCtx.beginPath();
+        metrics.seq.forEach((p, idx) => { const pt = latLonToPixel(p.lat, p.lon, z, state.center, w, h); idx ? mapCtx.lineTo(pt.x, pt.y) : mapCtx.moveTo(pt.x, pt.y); });
+        mapCtx.strokeStyle = "#fc5200"; mapCtx.lineWidth = 4; mapCtx.stroke();
+      }
+
+      getAllSpotsWithDistance(metrics.pos).filter(s => state.poiFilter === "all" || s.kind === state.poiFilter).forEach(spot => {
+        const pt = latLonToPixel(spot.lat, spot.lon, z, state.center, w, h);
+        if (pt.x < -40 || pt.x > w + 40 || pt.y < -40 || pt.y > h + 40) return;
+        const col = spot.kind === "viewpoint" ? "#facc15" : (spot.kind === "landmark" ? "#38bdf8" : "#22c55e");
+        mapCtx.beginPath(); mapCtx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2); mapCtx.fillStyle = col; mapCtx.fill();
+        if (state.showMapLabels && spot.distM < 35000) {
+          mapCtx.font = "bold 10px sans-serif"; mapCtx.fillStyle = col; mapCtx.fillText(spot.name, pt.x + 8, pt.y + 3);
+        }
+      });
+
+      mapCtx.beginPath(); mapCtx.arc(userPx.x, userPx.y, 7, 0, Math.PI * 2);
+      mapCtx.fillStyle = "#22c55e"; mapCtx.fill(); mapCtx.strokeStyle = "#fff"; mapCtx.lineWidth = 2; mapCtx.stroke();
+    }
+
+    function drawProfile(metrics) {
+      const w = profileCanvas.width, h = profileCanvas.height;
+      profileCtx.clearRect(0, 0, w, h);
+      if (metrics.seq.length < 2) return;
+      const eles = metrics.seq.map(p => (p.ele ?? 1000) + state.altCal);
+      const minE = Math.min(...eles) - 20, span = Math.max(10, Math.max(...eles) + 20 - minE);
+      profileCtx.beginPath();
+      eles.forEach((e, i) => {
+        const x = (i / (eles.length - 1)) * (w - 16) + 8, y = h - 10 - ((e - minE) / span) * (h - 22);
+        i ? profileCtx.lineTo(x, y) : profileCtx.moveTo(x, y);
+      });
+      profileCtx.strokeStyle = "#fc5200"; profileCtx.lineWidth = 2.5; profileCtx.stroke();
+    }
+
+    function updateClock() {
+      const now = new Date(), t = now.toLocaleTimeString("en-GB", { hour12: false }), d = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+      document.getElementById("watchTime").textContent = t;
+      document.getElementById("watchDate").textContent = d;
+      document.getElementById("liveClockLabel").textContent = `${t} • ${d}`;
+    }
+
+    function updateAll() {
+      const m = computeRouteMetrics(), pos = m.pos, utm = latLonToUtm34T(pos.lat, pos.lon), sp = SPORT_PROFILES[state.sport];
+      const spd = state.autoWalk ? m.estSpeedKmh : state.currentSpeedKmh;
+      const pace = spd > 0.4 ? `${Math.floor(60 / spd)}:${String(Math.round(((60 / spd) % 1) * 60)).padStart(2, "0")}` : "--:--";
+      const etaStr = m.etaDate.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+      document.getElementById("wSpeed").textContent = spd.toFixed(1);
+      document.getElementById("wPace").textContent = pace;
+      document.getElementById("wElev").textContent = `${Math.round(pos.ele ?? 0)}m`;
+      document.getElementById("wEta").textContent = etaStr;
+
+      document.getElementById("statDist").textContent = `${(m.totalDist / 1000).toFixed(2)} km`;
+      document.getElementById("statRem").textContent = `${(m.remDist / 1000).toFixed(2)} km`;
+      document.getElementById("statGain").textContent = `+${Math.round(m.ascent)}m / -${Math.round(m.descent)}m`;
+      document.getElementById("statGrade").textContent = `${m.currGradePct.toFixed(1)}% (${(Math.atan(m.currGradePct / 100) * 180 / Math.PI).toFixed(1)}°)`;
+      document.getElementById("statEta").textContent = `${state.departureTime.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} / ${etaStr}`;
+
+      document.getElementById("coordWgs").textContent = `${pos.lat.toFixed(4)}° N, ${pos.lon.toFixed(4)}° E`;
+      document.getElementById("coordUtm").textContent = `34T ${Math.round(utm.easting)} E ${Math.round(utm.northing)} N`;
+      document.getElementById("coordGk").textContent = formatGaussKrugerZone6(pos.lat, pos.lon);
+      document.getElementById("offRouteDistLabel").textContent = `${state.offRouteThreshold} m`;
+
+      const nearestVp = getNearestViewpoint(pos);
+      if (nearestVp) {
+        const tr = estimateSpotTravel(pos, nearestVp);
+        document.getElementById("statusLine").textContent = `Nearest VP: ${nearestVp.name} • ${nearestVp.distM >= 1000 ? `${(nearestVp.distM / 1000).toFixed(1)} km` : `${Math.round(nearestVp.distM)} m`} (${compassDir(nearestVp.brg)}) • ${tr.durationText} (ETA ${tr.etaText})`;
+      }
+
+      document.getElementById("speedStats").textContent = `${spd.toFixed(1)} / ${state.avgSpeedKmh.toFixed(1)} / ${state.maxSpeedKmh.toFixed(1)}`;
+      document.getElementById("paceStats").textContent = `${pace} min/km`;
+      document.getElementById("trackPtsCount").textContent = `${state.recordedTrack.length} pts`;
+      document.getElementById("glanceSportSub").textContent = sp.label.toUpperCase();
+      document.getElementById("glanceSpeed").textContent = `${spd.toFixed(1)} km/h`;
+      document.getElementById("glanceEtaSub").textContent = `ETA ${etaStr}`;
+      document.getElementById("glanceAlt").textContent = `${Math.round(pos.ele ?? 0)} m`;
+      document.getElementById("glanceGrade").textContent = `${m.currGradePct.toFixed(1)}%`;
+      document.getElementById("glanceHeading").textContent = `${Math.round(m.currBearing)}° ${compassDir(m.currBearing)}`;
+
+      const banner = document.getElementById("offRouteBanner");
+      const dfc = haversineMeters(state.center, pos);
+      banner.classList.toggle("visible", dfc > state.offRouteThreshold && !state.autoWalk && !state.liveGps);
+      banner.textContent = `OFF-ROUTE (${Math.round(dfc)}m)`;
+
+      document.getElementById("progressSlider").value = String(Math.round(state.progress));
+      document.getElementById("progressPct").textContent = `${Math.round(state.progress)}%`;
+
+      const box = document.getElementById("poiList");
+      box.innerHTML = "";
+      getAllSpotsWithDistance(pos).filter(s => state.poiFilter === "all" || s.kind === state.poiFilter).slice(0, 16).forEach(spot => {
+        const tr = estimateSpotTravel(pos, spot);
+        const div = document.createElement("div");
+        div.className = "list-item";
+        div.innerHTML = `<div><span class="badge ${spot.kind}">${spot.kind}</span><strong>${spot.name}</strong><div style="font-size:11px;color:var(--muted);">${spot.distM >= 1000 ? `${(spot.distM / 1000).toFixed(1)} km` : `${Math.round(spot.distM)} m`} • ${compassDir(spot.brg)} • ~${tr.durationText}</div></div>`;
+        const b = document.createElement("button"); b.textContent = "Map";
+        b.onclick = () => { state.center = { lat: spot.lat, lon: spot.lon }; drawMap(); };
+        div.appendChild(b); box.appendChild(div);
+      });
+
+      drawMap(); drawProfile(m);
+    }
+
+    function loadPresetRoute(id) {
+      const f = PRESET_ROUTES.find(r => r.id === id) || PRESET_ROUTES[0];
+      state.routeId = f.id; state.waypoints = f.points.map(p => ({ ...p })); state.customPins = []; state.progress = 0;
+      state.center = { lat: state.waypoints[0].lat, lon: state.waypoints[0].lon }; updateAll();
+    }
+
+    function initRoutesSelect() {
+      const s = document.getElementById("routeSelect"); s.innerHTML = "";
+      PRESET_ROUTES.forEach(r => { const o = document.createElement("option"); o.value = r.id; o.textContent = r.name; s.appendChild(o); });
+      s.onchange = e => loadPresetRoute(e.target.value);
+    }
+
+    const fmtSec = sec => {
+      const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      return h ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+    };
+
+    function exportTrack(ext) {
+      const pts = state.recordedTrack.length ? state.recordedTrack : activePoints();
+      const body = ext === "gpx"
+        ? `<?xml version="1.0"?>
+<gpx version="1.1"><trk><trkseg>
+${pts.map(p => `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${Math.round(p.ele ?? 1000)}</ele></trkpt>`).join("
+")}
+</trkseg></trk></gpx>`
+        : `<?xml version="1.0"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><LineString><coordinates>${pts.map(p => `${p.lon.toFixed(6)},${p.lat.toFixed(6)},${Math.round(p.ele ?? 1000)}`).join(" ")}</coordinates></LineString></Placemark></Document></kml>`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([body], { type: "text/xml" }));
+      a.download = `track-${state.routeId}.${ext}`; a.click();
+    }
+
+    function touchDistance(t1, t2) {
+      return Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+    }
+
+    mapCanvas.addEventListener("touchstart", e => {
+      if (e.touches.length === 2) {
+        state.draggingMap = false;
+        state.pinchDist0 = touchDistance(e.touches[0], e.touches[1]);
+        state.pinchZoom0 = state.zoom;
+      }
+    }, { passive: true });
+
+    mapCanvas.addEventListener("touchmove", e => {
+      if (e.touches.length === 2 && state.pinchDist0) {
+        e.preventDefault();
+        const dist = touchDistance(e.touches[0], e.touches[1]);
+        const deltaZoom = Math.log2(Math.max(0.25, dist / state.pinchDist0)) * 1.4;
+        setZoom(state.pinchZoom0 + deltaZoom);
+      }
+    }, { passive: false });
+
+    mapCanvas.addEventListener("touchend", e => {
+      if (e.touches.length < 2) state.pinchDist0 = null;
+    }, { passive: true });
+
+    mapCanvas.addEventListener("pointerdown", e => {
+      if (state.pinchDist0) return;
+      const r = mapCanvas.getBoundingClientRect(), px = (e.clientX - r.left) * (mapCanvas.width / r.width), py = (e.clientY - r.top) * (mapCanvas.height / r.height);
+      if (state.tapPinMode) {
+        const ll = pixelToLatLon(px, py, state.zoom, state.center, mapCanvas.width, mapCanvas.height);
+        state.customPins.push({ lat: ll.lat, lon: ll.lon, ele: (activePoints()[0]?.ele ?? 1000) + 40 });
+        updateAll(); return;
+      }
+      state.draggingMap = true; state.dragStart = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener("pointermove", e => {
+      if (!state.draggingMap || state.pinchDist0) return;
+      const dx = e.clientX - state.dragStart.x, dy = e.clientY - state.dragStart.y;
+      state.dragStart = { x: e.clientX, y: e.clientY };
+      const cp = latLonToPixel(state.center.lat, state.center.lon, state.zoom, state.center, mapCanvas.width, mapCanvas.height);
+      state.center = pixelToLatLon(cp.x - dx, cp.y - dy, state.zoom, state.center, mapCanvas.width, mapCanvas.height); drawMap();
+    });
+    window.addEventListener("pointerup", () => state.draggingMap = false);
+    mapCanvas.addEventListener("wheel", e => { e.preventDefault(); setZoom(state.zoom + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
+
+    document.getElementById("zoomInBtn").onclick = () => setZoom(state.zoom + 1);
+    document.getElementById("zoomOutBtn").onclick = () => setZoom(state.zoom - 1);
+    document.getElementById("zoomInTopBtn").onclick = () => setZoom(state.zoom + 1);
+    document.getElementById("zoomOutTopBtn").onclick = () => setZoom(state.zoom - 1);
+
+    document.getElementById("sportStrip").onclick = e => {
+      const b = e.target.closest(".sport-chip"); if (!b) return;
+      document.querySelectorAll(".sport-chip").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); state.sport = b.dataset.sport; state.offRouteThreshold = SPORT_PROFILES[state.sport].offRouteMeters;
+      document.getElementById("offRouteInput").value = String(state.offRouteThreshold); updateAll();
+    };
+    document.getElementById("toggleFrameBtn").onclick = () => {
+      state.fullScreen = !state.fullScreen;
+      document.getElementById("appShell").classList.toggle("fullscreen-mode", state.fullScreen);
+    };
+    document.getElementById("addPinModeBtn").onclick = e => {
+      state.tapPinMode = !state.tapPinMode; e.target.textContent = state.tapPinMode ? "Tap Map: ON" : "Tap Map: OFF";
+      mapCanvas.classList.toggle("placing-mode", state.tapPinMode);
+    };
+    document.getElementById("optimizeBtn").onclick = optimizeWaypoints;
+    document.getElementById("undoPinBtn").onclick = () => { state.customPins.pop(); updateAll(); };
+    document.getElementById("clearPinsBtn").onclick = () => { state.customPins = []; updateAll(); };
+    document.getElementById("optModeSelect").onchange = e => { state.optMode = e.target.value; optimizeWaypoints(); };
+    document.getElementById("loopRouteCheck").onchange = e => { state.closedLoop = e.target.checked; updateAll(); };
+    document.getElementById("backToStartCheck").onchange = e => { state.backToStartTrail = e.target.checked; drawMap(); };
+    document.getElementById("backToStartBtn").onclick = () => { const f = activePoints()[0]; if (f) state.center = { lat: f.lat, lon: f.lon }; updateAll(); };
+    document.getElementById("altCalInput").onchange = e => { state.altCal = Number(e.target.value) || 0; updateAll(); };
+    document.getElementById("compassCalInput").onchange = e => { state.compassCal = Number(e.target.value) || 0; updateAll(); };
+    document.getElementById("offRouteInput").onchange = e => { state.offRouteThreshold = Math.max(5, Number(e.target.value) || 35); updateAll(); };
+    document.getElementById("batterySaverCheck").onchange = e => state.batterySaver = e.target.checked;
+    document.getElementById("layerSelect").onchange = e => { state.layer = e.target.value; drawMap(); };
+    document.getElementById("cacheRouteBtn").onclick = cacheCurrentRouteTiles;
+    document.getElementById("clearCacheBtn").onclick = () => { state.tileCache.clear(); state.tileImages.clear(); updateCacheStats(); drawMap(); };
+    document.getElementById("exportGpxBtn").onclick = () => exportTrack("gpx");
+    document.getElementById("exportKmlBtn").onclick = () => exportTrack("kml");
+    document.getElementById("importGpxInput").onchange = e => {
+      const f = e.target.files?.[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const pts = Array.from(new DOMParser().parseFromString(String(r.result), "text/xml").querySelectorAll("trkpt, rtept"));
+        if (pts.length >= 2) {
+          state.customPins = pts.map(el => ({ lat: parseFloat(el.getAttribute("lat")), lon: parseFloat(el.getAttribute("lon")), ele: parseFloat(el.querySelector("ele")?.textContent || "1000") }));
+          state.progress = 0; state.center = { lat: state.customPins[0].lat, lon: state.customPins[0].lon }; updateAll();
+        }
+      };
+      r.readAsText(f);
+    };
+    document.getElementById("progressSlider").oninput = e => { state.progress = Number(e.target.value); updateAll(); };
+    document.getElementById("poiFilterSelect").onchange = e => { state.poiFilter = e.target.value; updateAll(); };
+    document.getElementById("showMapLabelsCheck").onchange = e => { state.showMapLabels = e.target.checked; drawMap(); };
+    document.getElementById("addPoiBtn").onclick = () => {
+      const m = computeRouteMetrics(), t = document.getElementById("poiTypeSelect").value;
+      state.pois.push({ type: t, name: `${t} ${state.pois.length + 1}`, lat: m.pos.lat, lon: m.pos.lon, ele: m.pos.ele ?? 1000 });
+      updateAll();
+    };
+    const toggleRec = () => { state.recording = !state.recording; if (state.recording) state.departureTime = new Date(); document.getElementById("wStartBtn").textContent = state.recording ? "Pause" : "Start"; };
+    document.getElementById("wStartBtn").onclick = toggleRec;
+    document.getElementById("swToggleBtn").onclick = toggleRec;
+    document.getElementById("swResetBtn").onclick = () => { state.recording = false; state.stopwatchSec = 0; state.recordedTrack = []; state.speedSamples = []; state.avgSpeedKmh = state.maxSpeedKmh = 0; updateAll(); };
+    document.getElementById("wAutoBtn").onclick = e => { state.autoWalk = !state.autoWalk; e.target.classList.toggle("active", state.autoWalk); if (state.autoWalk && !state.recording) toggleRec(); updateAll(); };
+    document.getElementById("wPointBtn").onclick = () => document.getElementById("addPoiBtn").click();
+    document.getElementById("wGlanceBtn").onclick = () => { document.getElementById("glanceOverlay").classList.add("open"); updateAll(); };
+    document.getElementById("closeGlanceBtn").onclick = () => document.getElementById("glanceOverlay").classList.remove("open");
+    document.getElementById("cdToggleBtn").onclick = e => { state.countdownRunning = !state.countdownRunning; e.target.textContent = state.countdownRunning ? "Pause" : "Timer"; };
+    document.getElementById("cdResetBtn").onclick = () => { state.countdownRunning = false; state.countdownSec = Math.max(1, Number(document.getElementById("cdMinutesInput").value) || 5) * 60; document.getElementById("countdownVal").textContent = fmtSec(state.countdownSec); };
+    document.getElementById("gpsBtn").onclick = e => {
+      if (!("geolocation" in navigator)) return;
+      if (!state.liveGps) {
+        state.liveGps = true; e.target.classList.add("green");
+        state.gpsWatchId = navigator.geolocation.watchPosition(p => {
+          state.gpsPos = { lat: p.coords.latitude, lon: p.coords.longitude, ele: p.coords.altitude };
+          if (!state.autoWalk) state.center = { lat: p.coords.latitude, lon: p.coords.longitude };
+          if (typeof p.coords.speed === "number" && p.coords.speed >= 0) state.currentSpeedKmh = p.coords.speed * 3.6;
+          if (state.recording) state.recordedTrack.push({ lat: p.coords.latitude, lon: p.coords.longitude, ele: p.coords.altitude ?? 0 });
+          updateAll();
+        }, () => {}, { enableHighAccuracy: true, maximumAge: 2000 });
+      } else {
+        state.liveGps = false; state.gpsPos = null; e.target.classList.remove("green");
+        if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
+        updateAll();
+      }
+    };
+    document.getElementById("resetAllBtn").onclick = () => { state.autoWalk = state.recording = false; state.stopwatchSec = 0; state.recordedTrack = []; state.pois = []; loadPresetRoute(state.routeId); };
+
+    setInterval(() => {
+      updateClock();
+      if (state.recording) { state.stopwatchSec++; const s = fmtSec(state.stopwatchSec); document.getElementById("stopwatchVal").textContent = s; document.getElementById("glanceStopwatch").textContent = s; }
+      if (state.countdownRunning) { if (state.countdownSec > 0) { state.countdownSec--; document.getElementById("countdownVal").textContent = fmtSec(state.countdownSec); } else state.countdownRunning = false; }
+      if (state.autoWalk) {
+        const m = computeRouteMetrics();
+        state.progress = Math.min(100, state.progress + Math.max(0.08, (m.estSpeedKmh / 3.6) / Math.max(250, m.totalDist) * 100));
+        state.currentSpeedKmh = Math.max(0.5, m.estSpeedKmh + (Math.random() - 0.5) * 0.4);
+        state.speedSamples.push(state.currentSpeedKmh);
+        state.avgSpeedKmh = state.speedSamples.reduce((a, b) => a + b, 0) / state.speedSamples.length;
+        state.maxSpeedKmh = Math.max(state.maxSpeedKmh, state.currentSpeedKmh);
+        if (state.recording) state.recordedTrack.push({ ...m.pos });
+        if (state.progress >= 100) state.autoWalk = false;
+      } else if (!state.liveGps) state.currentSpeedKmh = 0;
+      updateAll();
+    }, 1000);
+
+    initRoutesSelect();
+    loadPresetRoute("lovcen");
+    updateClock();
+    document.getElementById("countdownVal").textContent = fmtSec(state.countdownSec);
+  </script>
+</body>
+</html>
