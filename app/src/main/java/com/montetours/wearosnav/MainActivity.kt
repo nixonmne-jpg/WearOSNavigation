@@ -3,58 +3,58 @@ package com.montetours.wearosnav
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Bundle
-import android.webkit.GeolocationPermissions
-import android.webkit.WebChromeClient
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), LocationListener {
 
-    private lateinit var webView: WebView
+    private lateinit var tvStatus: TextView
+    private lateinit var tvCoords: TextView
+    private lateinit var btnRefresh: Button
+    private lateinit var locationManager: LocationManager
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        if (::webView.isInitialized) {
-            webView.reload()
-        }
+        updatePermissionStatusAndRequestLocation()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        webView = findViewById(R.id.wearWebView)
-        val settings = webView.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.databaseEnabled = true
-        settings.allowFileAccess = true
-        settings.allowContentAccess = true
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-        settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
-        settings.builtInZoomControls = true
-        settings.displayZoomControls = false
+        tvStatus = findViewById(R.id.tvStatus)
+        tvCoords = findViewById(R.id.tvCoords)
+        btnRefresh = findViewById(R.id.btnRefresh)
+        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
 
-        webView.webViewClient = WebViewClient()
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onGeolocationPermissionsShowPrompt(
-                origin: String?,
-                callback: GeolocationPermissions.Callback?
-            ) {
-                callback?.invoke(origin, true, false)
-            }
+        btnRefresh.setOnClickListener {
+            requestLocationUpdatesSafe()
         }
 
         ensureLocationPermissions()
-        webView.loadUrl("file:///android_asset/index.html")
+        updatePermissionStatusAndRequestLocation()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestLocationUpdatesSafe()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        try {
+            locationManager.removeUpdates(this)
+        } catch (_: Exception) {
+        }
     }
 
     private fun ensureLocationPermissions() {
@@ -75,13 +75,74 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+    private fun hasLocationPermission(): Boolean {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fineGranted || coarseGranted
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun updatePermissionStatusAndRequestLocation() {
+        if (!hasLocationPermission()) {
+            tvStatus.text = "Čeka se dozvola za lokaciju"
+            return
         }
+        tvStatus.text = "Tražim GPS lokaciju..."
+        requestLocationUpdatesSafe()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestLocationUpdatesSafe() {
+        if (!hasLocationPermission()) {
+            ensureLocationPermissions()
+            return
+        }
+
+        try {
+            val lastGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+            val lastNet = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            val bestLast = lastGps ?: lastNet
+            if (bestLast != null) {
+                showLocation(bestLast)
+            }
+
+            if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                locationManager.requestLocationUpdates(
+                    LocationManager.GPS_PROVIDER,
+                    2000L,
+                    1f,
+                    this
+                )
+            }
+            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                locationManager.requestLocationUpdates(
+                    LocationManager.NETWORK_PROVIDER,
+                    3000L,
+                    2f,
+                    this
+                )
+            }
+        } catch (e: Exception) {
+            tvStatus.text = "Greška GPS-a: ${e.message ?: "nepoznato"}"
+        }
+    }
+
+    override fun onLocationChanged(location: Location) {
+        showLocation(location)
+    }
+
+    private fun showLocation(location: Location) {
+        tvStatus.text = "GPS aktivan (${location.provider ?: "sat"})"
+        tvCoords.text = String.format(
+            Locale.US,
+            "%.5f, %.5f\nBrzina: %.1f km/h",
+            location.latitude,
+            location.longitude,
+            location.speed * 3.6f
+        )
     }
 }
