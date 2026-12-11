@@ -3,11 +3,15 @@ package com.montetours.wearosnav
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.view.Gravity
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,11 +33,10 @@ class MainActivity : ComponentActivity(), LocationListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
 
-        tvStatus = findViewById(R.id.tvStatus)
-        tvCoords = findViewById(R.id.tvCoords)
-        btnRefresh = findViewById(R.id.btnRefresh)
+        val root = buildUi()
+        setContentView(root)
+
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
 
         btnRefresh.setOnClickListener {
@@ -42,6 +45,62 @@ class MainActivity : ComponentActivity(), LocationListener {
 
         ensureLocationPermissions()
         updatePermissionStatusAndRequestLocation()
+    }
+
+    private fun buildUi(): ScrollView {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.BLACK)
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+        }
+
+        val tvTitle = TextView(this).apply {
+            text = "MonteTours Nav"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+
+        tvStatus = TextView(this).apply {
+            text = "Pokretanje..."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 0)
+        }
+
+        tvCoords = TextView(this).apply {
+            text = "Nema koordinata"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 0)
+        }
+
+        btnRefresh = Button(this).apply {
+            text = "Osvježi"
+            setPadding(24, 12, 24, 12)
+        }
+
+        val btnParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = 20
+        }
+
+        container.addView(tvTitle)
+        container.addView(tvStatus)
+        container.addView(tvCoords)
+        container.addView(btnRefresh, btnParams)
+        scroll.addView(container)
+
+        return scroll
     }
 
     override fun onResume() {
